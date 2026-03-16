@@ -72,16 +72,40 @@ body { image-rendering: pixelated; }
   border: 3px solid #355782; background: #13233c; color: #eff6ff; box-shadow: 4px 4px 0 #07101d; cursor: pointer;
 }
 .talent-modal { width: min(96vw, 1720px); height: min(90vh, 980px); padding: 18px 18px 22px; display: flex; flex-direction: column; }
-.talent-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.talent-top-actions { display: flex; align-items: center; gap: 10px; }
-.tab-row { display: flex; gap: 10px; }
-.tree-wrap {
-  margin-top: 14px; flex: 1; background: #07111f; border: 3px solid #18314f; box-shadow: inset 0 0 0 2px #0c1728;
-  min-height: 0; overflow: hidden;
+.talent-head { display: block; position: relative; }
+.talent-head > div:first-child { text-align: center; }
+.talent-top-actions { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 10px; }
+.tab-row { display: flex; gap: 10px; justify-content: center; }
+.talent-tab { min-width: 110px; }
+.talent-tab--tank {
+  border-color: #3d6aa7;
+  background: linear-gradient(180deg, #8dc1ff, #4d82cb);
+  color: #041427;
 }
-.tree-svg { width: 100%; height: 100%; display: block; }
-.svg-title { fill: #e8f0ff; font-size: 26px; font-family: monospace; font-weight: 800; }
-.svg-cost { fill: #a2b8d6; font-size: 22px; font-family: monospace; font-weight: 700; }
+.talent-tab--archer {
+  border-color: #3a7b4e;
+  background: linear-gradient(180deg, #8ce69f, #4aa460);
+  color: #071c0f;
+}
+.talent-tab--healer {
+  border-color: #a88b3e;
+  background: linear-gradient(180deg, #ffe595, #d7b14b);
+  color: #2a1c05;
+}
+.talent-tab.active {
+  box-shadow: 0 0 0 2px rgba(255,255,255,.22), 4px 4px 0 #07101d, inset 0 0 0 2px rgba(255,255,255,.15);
+  transform: translate(1px, 1px);
+}
+.tree-wrap {
+  margin-top: 14px; flex: 1;
+  background: radial-gradient(circle at 50% 16%, #1a3d70 0%, #102a50 40%, #0a1d3a 100%);
+  border: 4px solid #8b6f39;
+  box-shadow: inset 0 0 0 2px #3d5f90, inset 0 0 0 8px #0f2345;
+  min-height: 0; overflow-y: auto; overflow-x: hidden;
+}
+.tree-svg { width: 100%; height: auto; display: block; }
+.svg-glyph { fill: #ecf2ff; font-family: monospace; font-weight: 800; letter-spacing: .5px; }
+.svg-cost { fill: #dce5ff; font-family: monospace; font-weight: 800; letter-spacing: .4px; }
 @media (max-width: 980px) {
   .topbar { grid-template-columns: 1fr; gap: 10px; height: auto; }
   .tower-grid { grid-template-columns: 1fr; }

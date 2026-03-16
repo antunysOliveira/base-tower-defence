@@ -25,6 +25,7 @@
     talentsOverlay: document.getElementById('talentOverlay'),
     talentsClose: document.getElementById('talentCloseBtn'),
     talentTabs: document.getElementById('talentTabs'),
+    treeWrap: document.querySelector('.tree-wrap'),
     treeSvg: document.getElementById('treeSvg'),
     treeLabel: document.getElementById('treeLabel')
   };
@@ -41,6 +42,7 @@
     treeNodeRects: [],
     hoverNode: null,
     mouse: { x: 0, y: 0 },
+    treeBaseSize: { w: 2000, h: 1200 }
   };
 
   let last = performance.now();
@@ -74,7 +76,7 @@
   el.loginBtn.addEventListener('click', doLogin);
   el.loginInput.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   el.pauseBtn.addEventListener('click', () => { game.togglePause(); ui(); });
-  el.talentsBtn.addEventListener('click', () => { if (!game.profile) return; openTalents(view.talentType); });
+  el.talentsBtn.addEventListener('click', () => { if (!game.profile) return; openTalents('tank'); });
   el.towerClose.addEventListener('click', closeTowerModal);
   el.talentsClose.addEventListener('click', closeTalents);
   el.towerOverlay.addEventListener('click', e => { if (e.target === el.towerOverlay) closeTowerModal(); });
@@ -119,10 +121,10 @@
   }
 
   function openTalents(type){
-    view.talentType = type;
+    view.talentType = type || 'tank';
+    el.talentsOverlay.classList.add('visible');
     renderTalentTabs();
     renderTalentTree();
-    el.talentsOverlay.classList.add('visible');
   }
   function closeTalents(){ el.talentsOverlay.classList.remove('visible'); }
 
@@ -130,57 +132,165 @@
     el.talentTabs.innerHTML = '';
     ['tank','archer','healer'].forEach(type => {
       const btn = document.createElement('button');
-      btn.className = 'pixel-btn small ' + (view.talentType === type ? 'active' : '');
+      btn.className = 'pixel-btn small talent-tab talent-tab--' + type + ' ' + (view.talentType === type ? 'active' : '');
       btn.textContent = type === 'tank' ? 'Tank' : type === 'archer' ? 'Arqueiro' : 'Healer';
       btn.addEventListener('click', () => { view.talentType = type; renderTalentTabs(); renderTalentTree(); });
       el.talentTabs.appendChild(btn);
     });
   }
 
+  function talentGlyph(node){
+    if (node.type === 'key') return 'KEY';
+    return node.icon || 'ATK';
+  }
+
   function renderTalentTree(){
     const tree = game.getTalentTree(view.talentType);
-    el.treeLabel.textContent = tree.label + ' · ' + tree.nodes.length + ' talentos';
+    el.treeLabel.textContent = tree.label + ' · ' + tree.spentPoints + '/' + tree.maxPoints + ' pontos';
     const svg = el.treeSvg;
+    view.treeBaseSize = { w: tree.width, h: tree.height };
     svg.setAttribute('viewBox', `0 0 ${tree.width} ${tree.height}`);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     const nodeMap = new Map(tree.nodes.map(n => [n.id, n]));
+    const wrapW = Math.max(1, el.treeWrap.clientWidth - 8);
+    const widthScale = Math.min(1, wrapW / tree.width);
+    const nodeScale = 0.72 + (widthScale * 0.28);
+    const lineWidthBack = Math.max(3, Math.round(11 * nodeScale));
+    const lineWidthMain = Math.max(2, Math.round(6 * nodeScale));
+    const frameStroke = Math.max(2, Math.round(4 * nodeScale));
+    const glyphSize = Math.max(9, Math.round(13 * nodeScale));
+    const costSize = Math.max(9, Math.round(11 * nodeScale));
+    const svgHeight = Math.round(tree.height * widthScale);
+    svg.style.height = svgHeight + 'px';
+    svg.style.maxHeight = 'none';
+    svg.style.minHeight = svgHeight + 'px';
+    el.treeWrap.scrollLeft = 0;
+
+    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    const bgGrad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+    bgGrad.setAttribute('id', 'treeBgGrad');
+    bgGrad.setAttribute('x1', '0%');
+    bgGrad.setAttribute('y1', '0%');
+    bgGrad.setAttribute('x2', '0%');
+    bgGrad.setAttribute('y2', '100%');
+    const bgStop1 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+    bgStop1.setAttribute('offset', '0%');
+    bgStop1.setAttribute('stop-color', '#12335f');
+    const bgStop2 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+    bgStop2.setAttribute('offset', '100%');
+    bgStop2.setAttribute('stop-color', '#091d3a');
+    bgGrad.appendChild(bgStop1);
+    bgGrad.appendChild(bgStop2);
+    defs.appendChild(bgGrad);
+    svg.appendChild(defs);
+
+    const board = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    board.setAttribute('x', '20');
+    board.setAttribute('y', '20');
+    board.setAttribute('width', String(tree.width - 40));
+    board.setAttribute('height', String(tree.height - 40));
+    board.setAttribute('rx', '24');
+    board.setAttribute('fill', 'url(#treeBgGrad)');
+    board.setAttribute('stroke', '#9f8340');
+    board.setAttribute('stroke-width', '6');
+    svg.appendChild(board);
+
+    const boardInner = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    boardInner.setAttribute('x', '36');
+    boardInner.setAttribute('y', '36');
+    boardInner.setAttribute('width', String(tree.width - 72));
+    boardInner.setAttribute('height', String(tree.height - 72));
+    boardInner.setAttribute('rx', '18');
+    boardInner.setAttribute('fill', 'none');
+    boardInner.setAttribute('stroke', '#2a4e84');
+    boardInner.setAttribute('stroke-width', '3');
+    svg.appendChild(boardInner);
+
     tree.links.forEach(([a,b]) => {
       const na = nodeMap.get(a), nb = nodeMap.get(b);
       if (!na || !nb) return;
-      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
-      line.setAttribute('x1', na.x); line.setAttribute('y1', na.y);
-      line.setAttribute('x2', nb.x); line.setAttribute('y2', nb.y);
-      line.setAttribute('stroke', '#33496d'); line.setAttribute('stroke-width', '8');
-      svg.appendChild(line);
+      const midY = Math.round((na.y + nb.y) / 2);
+      const pathD = `M ${na.x} ${na.y} V ${midY} H ${nb.x} V ${nb.y}`;
+      const back = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      back.setAttribute('d', pathD);
+      back.setAttribute('fill', 'none');
+      back.setAttribute('stroke', '#4a3a1c');
+      back.setAttribute('stroke-width', String(lineWidthBack));
+      back.setAttribute('stroke-linecap', 'round');
+      back.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(back);
+      const front = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      front.setAttribute('d', pathD);
+      front.setAttribute('fill', 'none');
+      front.setAttribute('stroke', '#cfb06a');
+      front.setAttribute('stroke-width', String(lineWidthMain));
+      front.setAttribute('stroke-linecap', 'round');
+      front.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(front);
     });
+
     view.treeNodeRects = [];
     tree.nodes.forEach(node => {
       const g = document.createElementNS('http://www.w3.org/2000/svg','g');
-      const size = node.type === 'key' ? 52 : 40;
-      const shape = document.createElementNS('http://www.w3.org/2000/svg', node.type === 'key' ? 'rect' : 'circle');
-      if (node.type === 'key') {
-        shape.setAttribute('x', node.x - size/2); shape.setAttribute('y', node.y - size/2);
-        shape.setAttribute('width', size); shape.setAttribute('height', size);
-        shape.setAttribute('rx', '8');
-      } else {
-        shape.setAttribute('cx', node.x); shape.setAttribute('cy', node.y); shape.setAttribute('r', size/2);
-      }
-      shape.setAttribute('fill', node.bought ? node.color : node.available ? '#14243e' : '#0b1220');
-      shape.setAttribute('stroke', node.available ? node.color : '#2a3a58');
-      shape.setAttribute('stroke-width', node.bought ? '8' : '5');
-      g.appendChild(shape);
-      const txt1 = document.createElementNS('http://www.w3.org/2000/svg','text');
-      txt1.setAttribute('x', node.x); txt1.setAttribute('y', node.y - 8);
-      txt1.setAttribute('text-anchor','middle'); txt1.setAttribute('class','svg-title');
-      txt1.textContent = node.type === 'key' ? 'KEY' : '+' + Core.formatStat(node.effect, node.value);
-      g.appendChild(txt1);
-      const txt2 = document.createElementNS('http://www.w3.org/2000/svg','text');
-      txt2.setAttribute('x', node.x); txt2.setAttribute('y', node.y + 16);
-      txt2.setAttribute('text-anchor','middle'); txt2.setAttribute('class','svg-cost');
-      txt2.textContent = node.cost + 'g';
-      g.appendChild(txt2);
-      g.style.cursor = node.available && !node.bought ? 'pointer' : 'default';
-      if (node.available && !node.bought) {
+      const w = Math.round((node.type === 'key' ? 72 : 58) * nodeScale);
+      const h = Math.round((node.type === 'key' ? 62 : 52) * nodeScale);
+      const x = Math.round(node.x - w / 2);
+      const y = Math.round(node.y - h / 2);
+      const outer = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      outer.setAttribute('x', String(x));
+      outer.setAttribute('y', String(y));
+      outer.setAttribute('width', String(w));
+      outer.setAttribute('height', String(h));
+      outer.setAttribute('rx', '7');
+      outer.setAttribute('fill', node.currentLevel > 0 ? '#4b3a1b' : '#1a2235');
+      outer.setAttribute('stroke', node.currentLevel > 0 ? '#f0cd7a' : node.available ? '#8db7ff' : '#3a4b6a');
+      outer.setAttribute('stroke-width', String(frameStroke));
+      g.appendChild(outer);
+
+      const inner = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      inner.setAttribute('x', String(x + 4));
+      inner.setAttribute('y', String(y + 4));
+      inner.setAttribute('width', String(Math.max(8, w - 8)));
+      inner.setAttribute('height', String(Math.max(8, h - 8)));
+      inner.setAttribute('rx', '5');
+      inner.setAttribute('fill', node.currentLevel > 0 ? '#5d4520' : node.available ? '#17365f' : '#101a2b');
+      inner.setAttribute('stroke', node.currentLevel > 0 ? '#f4d890' : '#274f87');
+      inner.setAttribute('stroke-width', '2');
+      g.appendChild(inner);
+
+      const glyph = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      glyph.setAttribute('x', String(node.x));
+      glyph.setAttribute('y', String(node.y + 4));
+      glyph.setAttribute('text-anchor', 'middle');
+      glyph.setAttribute('class', 'svg-glyph');
+      glyph.setAttribute('font-size', String(glyphSize));
+      glyph.textContent = talentGlyph(node);
+      g.appendChild(glyph);
+
+      const costW = Math.round(50 * nodeScale);
+      const costH = Math.round(20 * nodeScale);
+      const costBox = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      costBox.setAttribute('x', String(Math.round(node.x - costW / 2)));
+      costBox.setAttribute('y', String(Math.round(y + h + 5)));
+      costBox.setAttribute('width', String(costW));
+      costBox.setAttribute('height', String(costH));
+      costBox.setAttribute('rx', '4');
+      costBox.setAttribute('fill', '#0f1630');
+      costBox.setAttribute('stroke', '#6b87c7');
+      costBox.setAttribute('stroke-width', '2');
+      g.appendChild(costBox);
+
+      const costTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      costTxt.setAttribute('x', String(node.x));
+      costTxt.setAttribute('y', String(Math.round(y + h + 5 + (costH * 0.7))));
+      costTxt.setAttribute('text-anchor', 'middle');
+      costTxt.setAttribute('class', 'svg-cost');
+      costTxt.setAttribute('font-size', String(costSize));
+      costTxt.textContent = node.currentLevel + '/' + node.maxPoints;
+      g.appendChild(costTxt);
+
+      g.style.cursor = node.available ? 'pointer' : 'default';
+      if (node.available) {
         g.addEventListener('click', () => {
           if (game.buyTalent(view.talentType, node.id)) {
             ui();
@@ -224,6 +334,24 @@
     drawEnemies();
     drawProjectiles();
     drawFloating();
+    drawPauseFeedback();
+  }
+
+  function drawPauseFeedback(){
+    const s = game.getState();
+    if (!s.paused) return;
+    ctx.save();
+    ctx.fillStyle = 'rgba(5, 12, 22, 0.55)';
+    ctx.fillRect(0, 0, view.w, view.h);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f4d47e';
+    ctx.font = 'bold 76px monospace';
+    ctx.fillText('PAUSADO', view.w / 2, view.h / 2 - 20);
+    ctx.fillStyle = '#d7e8ff';
+    ctx.font = 'bold 24px monospace';
+    ctx.fillText('Clique em Retomar para continuar', view.w / 2, view.h / 2 + 42);
+    ctx.restore();
   }
 
   function drawBackground(){
@@ -355,6 +483,9 @@
   openLogin();
   fitCanvas();
   ui();
-  window.addEventListener('resize', fitCanvas);
+  window.addEventListener('resize', () => {
+    fitCanvas();
+    if (el.talentsOverlay.classList.contains('visible')) renderTalentTree();
+  });
   requestAnimationFrame(loop);
 })();

@@ -127,6 +127,7 @@
       gold: 0,
       wave: 1,
       upgrades: { tank: {}, archer: {}, healer: {} },
+      talentLevels: { tank: {}, archer: {}, healer: {} },
       purchasedTalents: { tank: [], archer: [], healer: [] },
       chosenBranch: { tank: null, archer: null, healer: null },
     };
@@ -134,66 +135,142 @@
 
   function saveKey(profile){ return SAVE_PREFIX + String(profile || '').trim().toLowerCase(); }
 
-  function buildTalentTree(towerType, label){
-    const colors = {
-      tank: ['#8ec5ff','#9df1c8','#ffbf82','#d7b3ff'],
-      archer: ['#8ec5ff','#9de0ff','#ffe08a','#ff9ea0'],
-      healer: ['#8effb2','#89d0ff','#d5b0ff','#ffd095'],
-    }[towerType];
-    const effects = {
-      tank: [
-        ['damage', 4], ['maxHp', 36], ['armor', 1], ['regen', 0.5], ['critDamage',0.03], ['armorPen',0.015], ['thorns',5], ['slowPower',0.02]
-      ],
-      archer: [
-        ['damage',4], ['atkSpeed',0.08], ['range',40], ['armorPen',0.018], ['critChance',0.018], ['critDamage',0.04], ['doubleShot',0.03], ['pierce',0.03]
-      ],
-      healer: [
-        ['heal',4], ['healCritChance',0.018], ['healCritPower',0.04], ['healRate',0.06], ['healSplash',0.04], ['purity',0.03], ['ward',0.05], ['healEcho',0.03]
-      ]
-    }[towerType];
-
-    const branches = towerType === 'tank'
-      ? ['Tank dano','Tank tank','Tank controle']
-      : towerType === 'archer'
-      ? ['Arqueiro dano','Arqueiro longo','Arqueiro rápido']
-      : ['Healer cura','Healer buff','Healer debuff'];
-
-    const nodes = [];
-    const links = [];
-    const rootX = 1000;
-    const startY = 120;
-    for (let i = 0; i < 10; i++) {
-      const [effect, value] = effects[i % effects.length];
-      const id = `${towerType}_core_${i}`;
-      nodes.push({
-        id, towerType, type: i === 4 || i === 9 ? 'key' : 'core', branch: null,
-        x: rootX, y: startY + i * 78,
-        title: i === 0 ? 'Fundação' : i === 4 ? 'Nó-chave' : i === 9 ? 'Ascensão' : 'Núcleo',
-        effect, value, cost: 90 + i * 28, color: colors[0]
+  function normalizeSaveData(data){
+    const safe = data || freshSave('');
+    safe.upgrades = safe.upgrades || { tank: {}, archer: {}, healer: {} };
+    safe.talentLevels = safe.talentLevels || { tank: {}, archer: {}, healer: {} };
+    safe.purchasedTalents = safe.purchasedTalents || { tank: [], archer: [], healer: [] };
+    safe.chosenBranch = safe.chosenBranch || { tank: null, archer: null, healer: null };
+    TOWER_ORDER.forEach(type => {
+      const tree = TALENT_TREES[type];
+      const validIds = new Set((tree && tree.nodes || []).map(node => node.id));
+      safe.upgrades[type] = safe.upgrades[type] || {};
+      safe.talentLevels[type] = safe.talentLevels[type] || {};
+      safe.purchasedTalents[type] = safe.purchasedTalents[type] || [];
+      (safe.purchasedTalents[type] || []).forEach(id => {
+        if (validIds.has(id) && safe.talentLevels[type][id] == null) safe.talentLevels[type][id] = 1;
       });
-      if (i > 0) links.push([`${towerType}_core_${i-1}`, id]);
-    }
-
-    const branchXs = [420, 1000, 1580];
-    const branchStartY = 450;
-    branches.forEach((branchTitle, bi) => {
-      for (let i = 0; i < 12; i++) {
-        const [effect, value] = effects[(i + bi + 2) % effects.length];
-        const id = `${towerType}_branch_${bi}_${i}`;
-        const offset = bi === 0 ? - i * 18 : bi === 2 ? i * 18 : 0;
-        nodes.push({
-          id, towerType, type: i === 3 || i === 7 || i === 11 ? 'key' : 'branch', branch: bi,
-          x: branchXs[bi] + offset,
-          y: branchStartY + i * 60,
-          title: i === 3 || i === 7 || i === 11 ? 'Nó-chave' : branchTitle,
-          effect, value, cost: 180 + bi * 26 + i * 34, color: colors[bi + 1]
-        });
-        if (i === 0) links.push([`${towerType}_core_5`, id]);
-        if (i > 0) links.push([`${towerType}_branch_${bi}_${i-1}`, id]);
-      }
+      Object.keys(safe.talentLevels[type]).forEach(id => {
+        if (!validIds.has(id)) delete safe.talentLevels[type][id];
+      });
     });
+    return safe;
+  }
 
-    return { towerType, label, nodes, links, width: 2000, height: 1200 };
+  const TALENT_LAYOUT_TEMPLATE = [
+    { id: 'root', tier: 0, lane: 0, parents: [], requiredPoints: 0, maxPoints: 1, key: true },
+    { id: 'l1_a', tier: 1, lane: -4.4, parents: ['root'], requiredPoints: 1, maxPoints: 2 },
+    { id: 'l1_b', tier: 1, lane: -1.5, parents: ['root'], requiredPoints: 1, maxPoints: 3 },
+    { id: 'l1_c', tier: 1, lane: 1.5, parents: ['root'], requiredPoints: 1, maxPoints: 2, key: true },
+    { id: 'l1_d', tier: 1, lane: 4.4, parents: ['root'], requiredPoints: 1, maxPoints: 1 },
+    { id: 'l2_a1', tier: 2, lane: -4.4, parents: ['l1_a'], requiredPoints: 2, maxPoints: 2 },
+    { id: 'l2_b1', tier: 2, lane: -2.3, parents: ['l1_b'], requiredPoints: 2, maxPoints: 5 },
+    { id: 'l2_b2', tier: 2, lane: -0.7, parents: ['l1_b'], requiredPoints: 2, maxPoints: 5 },
+    { id: 'l2_c1', tier: 2, lane: 1.5, parents: ['l1_c'], requiredPoints: 2, maxPoints: 5 },
+    { id: 'l2_d1', tier: 2, lane: 3.2, parents: ['l1_d'], requiredPoints: 2, maxPoints: 5 },
+    { id: 'l2_d2', tier: 2, lane: 4.8, parents: ['l1_d'], requiredPoints: 2, maxPoints: 1 },
+    { id: 'l3_a1', tier: 3, lane: -5.0, parents: ['l2_a1'], requiredPoints: 4, maxPoints: 2 },
+    { id: 'l3_a2', tier: 3, lane: -3.9, parents: ['l2_a1'], requiredPoints: 4, maxPoints: 2 },
+    { id: 'l3_b1', tier: 3, lane: -2.3, parents: ['l2_b1'], requiredPoints: 4, maxPoints: 5 },
+    { id: 'l3_b2', tier: 3, lane: -1.0, parents: ['l2_b2'], requiredPoints: 4, maxPoints: 5 },
+    { id: 'l3_c1', tier: 3, lane: 0.5, parents: ['l2_c1'], requiredPoints: 4, maxPoints: 5 },
+    { id: 'l3_c2', tier: 3, lane: 1.9, parents: ['l2_c1'], requiredPoints: 4, maxPoints: 5 },
+    { id: 'l3_d1', tier: 3, lane: 3.2, parents: ['l2_d1'], requiredPoints: 4, maxPoints: 5 },
+    { id: 'l3_d2', tier: 3, lane: 4.8, parents: ['l2_d2'], requiredPoints: 4, maxPoints: 2 },
+    { id: 'l4_a1', tier: 4, lane: -5.0, parents: ['l3_a1'], requiredPoints: 7, maxPoints: 5 },
+    { id: 'l4_a2', tier: 4, lane: -3.9, parents: ['l3_a2'], requiredPoints: 7, maxPoints: 5 },
+    { id: 'l4_b1', tier: 4, lane: -2.3, parents: ['l3_b1'], requiredPoints: 7, maxPoints: 5 },
+    { id: 'l4_b2', tier: 4, lane: -1.0, parents: ['l3_b2'], requiredPoints: 7, maxPoints: 3 },
+    { id: 'l4_c1', tier: 4, lane: 0.5, parents: ['l3_c1'], requiredPoints: 7, maxPoints: 5 },
+    { id: 'l4_c2', tier: 4, lane: 1.9, parents: ['l3_c2'], requiredPoints: 7, maxPoints: 3 },
+    { id: 'l4_d1', tier: 4, lane: 3.2, parents: ['l3_d1'], requiredPoints: 7, maxPoints: 5 },
+    { id: 'l4_d2', tier: 4, lane: 4.8, parents: ['l3_d2'], requiredPoints: 7, maxPoints: 2 },
+    { id: 'l5_a1', tier: 5, lane: -5.0, parents: ['l4_a1'], requiredPoints: 10, maxPoints: 5 },
+    { id: 'l5_a2', tier: 5, lane: -3.9, parents: ['l4_a2'], requiredPoints: 10, maxPoints: 5 },
+    { id: 'l5_b2', tier: 5, lane: -1.0, parents: ['l4_b2'], requiredPoints: 10, maxPoints: 5 },
+    { id: 'l5_c1', tier: 5, lane: 0.5, parents: ['l4_c1'], requiredPoints: 10, maxPoints: 5 },
+    { id: 'l5_c2', tier: 5, lane: 1.9, parents: ['l4_c2'], requiredPoints: 10, maxPoints: 3 },
+    { id: 'l5_d2', tier: 5, lane: 4.8, parents: ['l4_d2'], requiredPoints: 10, maxPoints: 5 },
+  ];
+
+  const TALENT_SKILL_POOLS = {
+    tank: [
+      { skill: 'damage', bonus: 4, costBase: 90, costScale: 1.24, icon: 'DMG' },
+      { skill: 'maxHp', bonus: 28, costBase: 84, costScale: 1.22, icon: 'HP' },
+      { skill: 'armor', bonus: 1, costBase: 102, costScale: 1.26, icon: 'ARM' },
+      { skill: 'regen', bonus: 0.45, costBase: 88, costScale: 1.24, icon: 'REG' },
+      { skill: 'thorns', bonus: 3, costBase: 110, costScale: 1.27, icon: 'THN' },
+      { skill: 'slowPower', bonus: 0.015, costBase: 118, costScale: 1.28, icon: 'SLW' },
+      { skill: 'critDamage', bonus: 0.03, costBase: 96, costScale: 1.25, icon: 'CD' },
+      { skill: 'armorPen', bonus: 0.012, costBase: 106, costScale: 1.27, icon: 'PEN' },
+    ],
+    archer: [
+      { skill: 'damage', bonus: 4, costBase: 92, costScale: 1.24, icon: 'DMG' },
+      { skill: 'atkSpeed', bonus: 0.05, costBase: 105, costScale: 1.28, icon: 'AS' },
+      { skill: 'range', bonus: 28, costBase: 90, costScale: 1.24, icon: 'RNG' },
+      { skill: 'armorPen', bonus: 0.014, costBase: 102, costScale: 1.26, icon: 'PEN' },
+      { skill: 'critChance', bonus: 0.012, costBase: 110, costScale: 1.28, icon: 'CRT' },
+      { skill: 'critDamage', bonus: 0.03, costBase: 108, costScale: 1.28, icon: 'CD' },
+      { skill: 'doubleShot', bonus: 0.018, costBase: 122, costScale: 1.3, icon: 'DBL' },
+      { skill: 'pierce', bonus: 0.02, costBase: 120, costScale: 1.3, icon: 'PRC' },
+    ],
+    healer: [
+      { skill: 'heal', bonus: 4, costBase: 90, costScale: 1.24, icon: 'HEAL' },
+      { skill: 'healCritChance', bonus: 0.012, costBase: 110, costScale: 1.28, icon: 'HCC' },
+      { skill: 'healCritPower', bonus: 0.03, costBase: 108, costScale: 1.28, icon: 'HCP' },
+      { skill: 'healRate', bonus: 0.05, costBase: 118, costScale: 1.29, icon: 'RATE' },
+      { skill: 'healSplash', bonus: 0.02, costBase: 122, costScale: 1.3, icon: 'SPL' },
+      { skill: 'purity', bonus: 0.015, costBase: 118, costScale: 1.29, icon: 'PUR' },
+      { skill: 'ward', bonus: 0.02, costBase: 122, costScale: 1.3, icon: 'WRD' },
+      { skill: 'healEcho', bonus: 0.016, costBase: 124, costScale: 1.3, icon: 'ECH' },
+    ]
+  };
+
+  function buildTalentTree(towerType, label){
+    const layout = TALENT_LAYOUT_TEMPLATE;
+    const pool = TALENT_SKILL_POOLS[towerType];
+    const lanes = layout.map(n => n.lane);
+    const tiers = layout.map(n => n.tier);
+    const minLane = Math.min.apply(null, lanes);
+    const maxLane = Math.max.apply(null, lanes);
+    const maxTier = Math.max.apply(null, tiers);
+    const width = 2000;
+    const height = 1280;
+    const xPad = 180;
+    const yPad = 120;
+    const laneSpan = Math.max(1, maxLane - minLane);
+    const tierSpan = Math.max(1, maxTier);
+    const links = [];
+    const nodes = layout.map((tpl, idx) => {
+      const skillDef = pool[idx % pool.length];
+      const nodeId = towerType + '_' + tpl.id;
+      const xNorm = (tpl.lane - minLane) / laneSpan;
+      const yNorm = tpl.tier / tierSpan;
+      const x = Math.round(xPad + xNorm * (width - xPad * 2));
+      const y = Math.round(yPad + yNorm * (height - yPad * 2));
+      const parents = tpl.parents.map(pid => towerType + '_' + pid);
+      parents.forEach(parentId => links.push([parentId, nodeId]));
+      return {
+        id: nodeId,
+        towerType: towerType,
+        tier: tpl.tier,
+        lane: tpl.lane,
+        x: x,
+        y: y,
+        type: tpl.key ? 'key' : 'node',
+        skill: skillDef.skill,
+        effect: skillDef.skill,
+        value: skillDef.bonus,
+        icon: skillDef.icon,
+        requiredPoints: tpl.requiredPoints || 0,
+        maxPoints: tpl.maxPoints || 5,
+        parents: parents,
+        costBase: skillDef.costBase,
+        costScale: skillDef.costScale,
+      };
+    });
+    const totalMaxPoints = nodes.reduce((acc, node) => acc + node.maxPoints, 0);
+    return { towerType, label, nodes, links, width, height, totalMaxPoints };
   }
 
   const TALENT_TREES = {
@@ -228,6 +305,8 @@
       data = freshSave(profile);
       localStorage.setItem(key, JSON.stringify(data));
     }
+    data = normalizeSaveData(data);
+    data.profile = profile;
     this.profile = data.profile;
     this.save = data;
     this.gold = data.gold || 0;
@@ -267,7 +346,7 @@
 
   GameCore.prototype._buildTowers = function(){
     const upgrades = (this.save && this.save.upgrades) || { tank:{}, archer:{}, healer:{} };
-    const purchased = (this.save && this.save.purchasedTalents) || { tank:[], archer:[], healer:[] };
+    const talentLevels = (this.save && this.save.talentLevels) || { tank:{}, archer:{}, healer:{} };
     this.towers = TOWER_ORDER.map(type => {
       const t = deepClone(BASE_TOWERS[type]);
       t.type = type;
@@ -284,10 +363,11 @@
         t[def.key] = (t[def.key] || 0) + def.step * count;
         if (def.key === 'maxHp') t.hp = t.maxHp;
       });
-      const purchasedSet = new Set(purchased[type] || []);
+      const levelMap = talentLevels[type] || {};
       TALENT_TREES[type].nodes.forEach(node => {
-        if (!purchasedSet.has(node.id)) return;
-        applyEffectToTower(t, node.effect, node.value);
+        const level = levelMap[node.id] || 0;
+        if (!level) return;
+        applyEffectToTower(t, node.effect, node.value * level);
       });
       this._clampTower(t);
       t.hp = t.maxHp;
@@ -635,22 +715,41 @@
     return true;
   };
 
+  GameCore.prototype.getTalentLevel = function(type, nodeId){
+    const levels = (this.save.talentLevels && this.save.talentLevels[type]) || {};
+    return levels[nodeId] || 0;
+  };
+
+  GameCore.prototype.getTalentPointsSpent = function(type){
+    const levels = (this.save.talentLevels && this.save.talentLevels[type]) || {};
+    const tree = TALENT_TREES[type];
+    return tree.nodes.reduce((sum, node) => sum + (levels[node.id] || 0), 0);
+  };
+
+  GameCore.prototype.getTalentPointCost = function(node, currentLevel){
+    return Math.round(node.costBase * Math.pow(node.costScale, currentLevel));
+  };
+
   GameCore.prototype.getTalentTree = function(type){
     const tree = TALENT_TREES[type];
-    const bought = new Set(this.save.purchasedTalents[type]);
-    const chosen = this.save.chosenBranch[type];
+    const spentPoints = this.getTalentPointsSpent(type);
     return {
       width: tree.width,
       height: tree.height,
       label: tree.label,
       links: tree.links,
+      spentPoints: spentPoints,
+      maxPoints: tree.totalMaxPoints,
       nodes: tree.nodes.map(node => {
+        const currentLevel = this.getTalentLevel(type, node.id);
         const available = this.isTalentAvailable(type, node.id);
+        const nextCost = currentLevel >= node.maxPoints ? null : this.getTalentPointCost(node, currentLevel);
         return Object.assign({}, node, {
-          bought: bought.has(node.id),
-          available,
-          locked: !available && !bought,
-          chosenBranch: chosen,
+          currentLevel: currentLevel,
+          bought: currentLevel > 0,
+          available: available,
+          locked: !available,
+          nextCost: nextCost,
         });
       })
     };
@@ -660,22 +759,12 @@
     const tree = TALENT_TREES[type];
     const node = tree.nodes.find(n => n.id === nodeId);
     if (!node) return false;
-    const bought = new Set(this.save.purchasedTalents[type]);
-    if (bought.has(nodeId)) return true;
-    if (node.id.endsWith('_0') && node.branch === null) return true;
-    let prevId;
-    if (node.branch === null) {
-      const idx = parseInt(node.id.split('_').pop(), 10);
-      prevId = `${type}_core_${idx - 1}`;
-    } else {
-      const parts = node.id.split('_');
-      const bi = parts[2];
-      const idx = parseInt(parts[3], 10);
-      prevId = idx === 0 ? `${type}_core_5` : `${type}_branch_${bi}_${idx - 1}`;
-      const chosen = this.save.chosenBranch[type];
-      if (chosen !== null && Number(chosen) !== Number(bi)) return false;
-    }
-    return bought.has(prevId);
+    const currentLevel = this.getTalentLevel(type, nodeId);
+    if (currentLevel >= node.maxPoints) return false;
+    const spentPoints = this.getTalentPointsSpent(type);
+    if (spentPoints < node.requiredPoints) return false;
+    if (!node.parents || !node.parents.length) return true;
+    return node.parents.every(parentId => this.getTalentLevel(type, parentId) > 0);
   };
 
   GameCore.prototype.buyTalent = function(type, nodeId){
@@ -683,11 +772,12 @@
     const node = tree.nodes.find(n => n.id === nodeId);
     if (!node) return false;
     if (!this.isTalentAvailable(type, nodeId)) return false;
-    if (this.save.purchasedTalents[type].includes(nodeId)) return false;
-    if (this.gold < node.cost) return false;
-    this.gold -= node.cost;
-    this.save.purchasedTalents[type].push(nodeId);
-    if (node.branch !== null && this.save.chosenBranch[type] === null) this.save.chosenBranch[type] = node.branch;
+    const currentLevel = this.getTalentLevel(type, nodeId);
+    if (currentLevel >= node.maxPoints) return false;
+    const cost = this.getTalentPointCost(node, currentLevel);
+    if (this.gold < cost) return false;
+    this.gold -= cost;
+    this.save.talentLevels[type][nodeId] = currentLevel + 1;
     const tower = this.getTower(type);
     applyEffectToTower(tower, node.effect, node.value);
     this._clampTower(tower);
