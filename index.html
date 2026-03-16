@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grow Castle TD V6</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-title">Grow Castle TD V6</div>
+      <div class="brand-sub">pixel mode on.</div>
+    </div>
+    <div class="hud">
+      <div class="hud-pill" id="waveLabel">Wave 1</div>
+      <div class="hud-pill" id="goldLabel">Gold 0</div>
+      <div class="hud-pill" id="mobLabel">Mobs 0/0</div>
+      <div class="hud-pill" id="profileLabel">Perfil -</div>
+    </div>
+    <div class="actions">
+      <button class="pixel-btn" id="talentsBtn">Talentos</button>
+      <button class="pixel-btn light" id="pauseBtn">Pause</button>
+    </div>
+  </header>
+
+  <main id="canvasWrap" class="canvas-wrap">
+    <canvas id="gameCanvas" width="1600" height="900"></canvas>
+  </main>
+
+  <div class="overlay visible" id="loginOverlay">
+    <div class="modal pixel-panel login-modal">
+      <h1>Entrar</h1>
+      <p>Perfil novo começa com gold zerado. Perfil antigo carrega o save local.</p>
+      <div class="login-row">
+        <input id="loginInput" class="pixel-input" placeholder="Digite seu login">
+        <button id="loginBtn" class="pixel-btn">Entrar / Criar</button>
+      </div>
+      <div class="small-note" id="loginMsg">Nenhum perfil carregado.</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="towerOverlay">
+    <div class="modal pixel-panel tower-modal">
+      <button class="close-btn" id="towerCloseBtn">×</button>
+      <h2 id="towerTitle">Torre</h2>
+      <div class="tower-grid">
+        <section>
+          <h3>Atributos</h3>
+          <div class="grid-cards" id="towerStats"></div>
+        </section>
+        <section>
+          <h3>Melhorias por Gold</h3>
+          <div class="grid-cards" id="towerUpgrades"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="talentOverlay">
+    <div class="modal pixel-panel talent-modal">
+      <div class="talent-head">
+        <div>
+          <h2>Árvore de Talentos</h2>
+          <div class="small-note" id="treeLabel"></div>
+        </div>
+        <div class="talent-top-actions">
+          <div id="talentTabs" class="tab-row"></div>
+          <button class="close-btn" id="talentCloseBtn">×</button>
+        </div>
+      </div>
+      <div class="tree-wrap">
+        <svg id="treeSvg" class="tree-svg" viewBox="0 0 2000 1200" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/core.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
